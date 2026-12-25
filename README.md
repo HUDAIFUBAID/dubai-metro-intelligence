@@ -1,8 +1,8 @@
 # Dubai Metro Demand Intelligence
 
-An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, forecasting with uncertainty ranges, causal impact analysis, anomaly detection and timetable optimization. An AI analyst built on Gemini is in progress.
+An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, forecasting with uncertainty ranges, causal impact analysis, anomaly detection and timetable optimization. It ends with an AI analyst built on Gemini that answers questions about the data in plain English.
 
-**Status:** Phases 1–5 done (data engineering, exploration, forecasting, causal analysis, optimization). Phase 6 (AI analyst) in progress.
+**Status:** Phases 1–6 done (data engineering, exploration, forecasting, causal analysis, optimization, AI analyst). Phase 7 (app and deployment) next.
 
 ## Key findings
 
@@ -28,6 +28,9 @@ An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RT
 **Optimization**
 14. **A MILP timetable model (SciPy) shows today's trains are enough; the issue is when they run.** Moving trains to the 7–8am and 5–7pm peaks, with the same daily total, removes all overcrowded hours on the Red Line and saves about 1,240 passenger-hours per weekday on the Red Line and 470 on the Green Line versus an even timetable. The result holds across a sensitivity check of the main assumption.
 
+**AI analyst**
+15. **A Gemini text-to-SQL analyst answers 15 of 15 benchmark questions correctly, with every number in its answers traced back to the data.** It writes one read-only DuckDB query over the gold tables, retries with the error message when a query fails, and rewrites (or flags) any answer that contains a number not found in the query result.
+
 ## How the data was handled
 
 - **Station renames resolved from the data.** Many stations were renamed over 10 years (for example Rashidiya → Centrepoint, Al Fahidi → Sharaf DG). Renames were found where one name's last day of activity is the day before another's first, then checked by line and fare zone. 70 raw name–line pairs map to 53 physical stations; the newest 2025–26 names were matched to the official data by monthly ridership patterns.
@@ -50,7 +53,8 @@ data/gold/       dim_station, fct_station_daily, fct_station_hourly,
    ├─ notebooks/02_eda.ipynb                 exploratory analysis
    ├─ notebooks/03_forecasting.ipynb         LightGBM forecasts, backtests, ranges, scenarios
    ├─ notebooks/04_causal_anomalies.ipynb    Ramadan effect, 2026 counterfactual, COVID recovery, anomalies
-   └─ notebooks/05_optimization.ipynb        MILP timetable optimization, sensitivity check
+   ├─ notebooks/05_optimization.ipynb        MILP timetable optimization, sensitivity check
+   └─ agents/analyst.py + evals/             Gemini text-to-SQL analyst and its benchmark
 ```
 
 ## Run it
@@ -58,7 +62,7 @@ data/gold/       dim_station, fct_station_daily, fct_station_hourly,
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
-pip install pandas pyarrow duckdb jupyter ipykernel matplotlib seaborn plotly nbformat scikit-learn lightgbm statsmodels scipy
+pip install -r requirements.txt
 
 # download the raw files listed in data/SOURCES.md into data/raw/, then:
 python pipeline/clean.py
@@ -66,6 +70,17 @@ python pipeline/build_gold.py
 ```
 
 Then open the notebooks in order (02 to 05) and run all cells.
+
+**AI analyst** (needs a free Gemini API key from [Google AI Studio](https://aistudio.google.com)):
+
+```bash
+# create a .env file in the project folder (it is git-ignored):
+#   GEMINI_API_KEY=your_key
+#   GEMINI_MODEL=gemini-3.5-flash-lite
+python pipeline/test_gemini.py                          # check the key works
+python -m agents.ask "Which 5 stations had the most riders in 2025?"
+python -m evals.run_evals                               # 15-question benchmark -> evals/results.csv
+```
 
 ## Roadmap
 
@@ -76,12 +91,12 @@ Then open the notebooks in order (02 to 05) and run all cells.
 | 3 | Forecasting: monthly riders per station with uncertainty ranges, backtests, scenarios | ✅ |
 | 4 | Causal analysis of events, anomaly detection | ✅ |
 | 5 | Train frequency optimization (MILP) | ✅ |
-| 6 | AI analyst: Gemini text-to-SQL with a read-only guard, number checking and a 15-question benchmark | 🔄 |
+| 6 | AI analyst: Gemini text-to-SQL with a read-only guard, number checking and a 15-question benchmark | ✅ |
 | 7 | App and deployment | ⏳ |
 
 ## Tech stack
 
-Python, SQL, DuckDB, pandas, Parquet, matplotlib, seaborn, plotly, LightGBM, conformal prediction, statsmodels, SciPy (MILP). Planned: LangGraph, Gemini API, FastAPI, Streamlit, Docker. Zero-cost: open data, open-source tools and free tiers only.
+Python, SQL, DuckDB, pandas, Parquet, matplotlib, seaborn, plotly, LightGBM, conformal prediction, statsmodels, SciPy (MILP). Gemini API (google-genai). Planned: Streamlit, deployment. Zero-cost: open data, open-source tools and free tiers only.
 
 ## Limitations
 
