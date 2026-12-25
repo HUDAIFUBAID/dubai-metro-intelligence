@@ -1,0 +1,62 @@
+[
+ {
+  "q": "How many riders did the Dubai Metro carry in 2025?",
+  "sql": "SELECT SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) = 2025"
+ },
+ {
+  "q": "Which 5 stations had the most riders in 2025?",
+  "sql": "SELECT current_name, SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) = 2025 GROUP BY 1 ORDER BY 2 DESC LIMIT 5"
+ },
+ {
+  "q": "How many riders did the Red Line carry in 2024?",
+  "sql": "SELECT SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) = 2024 AND line = 'Red'"
+ },
+ {
+  "q": "Which month of 2025 had the most riders?",
+  "sql": "SELECT month, SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) = 2025 GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+ },
+ {
+  "q": "What was total metro ridership each year from 2019 to 2025?",
+  "sql": "SELECT year(month) AS yr, SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) BETWEEN 2019 AND 2025 GROUP BY 1 ORDER BY 1"
+ },
+ {
+  "q": "By what percent did network riders change from March-September 2025 to March-September 2026?",
+  "sql": "SELECT ROUND(100 * (SUM(riders) FILTER (WHERE month BETWEEN '2026-03-01' AND '2026-09-01') / SUM(riders) FILTER (WHERE month BETWEEN '2025-03-01' AND '2025-09-01') - 1), 1) AS pct_change FROM fct_official_monthly"
+ },
+ {
+  "q": "Which 3 stations lost the biggest share of riders in March-September 2026 compared with March-September 2025?",
+  "sql": "SELECT current_name, ROUND(100 * (SUM(riders) FILTER (WHERE month BETWEEN '2026-03-01' AND '2026-09-01') / SUM(riders) FILTER (WHERE month BETWEEN '2025-03-01' AND '2025-09-01') - 1), 1) AS pct_change FROM fct_official_monthly GROUP BY 1 ORDER BY 2 LIMIT 3"
+ },
+ {
+  "q": "Which hour of the day has the most entries on weekdays?",
+  "sql": "SELECT hour, SUM(entries) AS entries FROM fct_station_hourly WHERE weekday NOT IN ('Saturday','Sunday') GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+ },
+ {
+  "q": "Which stations are interchange stations?",
+  "sql": "SELECT current_name FROM dim_station WHERE is_interchange ORDER BY 1"
+ },
+ {
+  "q": "How many stations does the metro have?",
+  "sql": "SELECT COUNT(*) AS stations FROM dim_station"
+ },
+ {
+  "q": "What share of 2025 riders used the Green Line?",
+  "sql": "SELECT ROUND(100 * SUM(riders) FILTER (WHERE line = 'Green') / SUM(riders), 1) AS green_share_pct FROM fct_official_monthly WHERE year(month) = 2025"
+ },
+ {
+  "q": "What is the total forecast of riders for the next 12 months if the 2026 drop continues, and if ridership recovers?",
+  "sql": "SELECT SUM(p50_continue) AS drop_continues, SUM(p50_recover) AS recovery FROM forecast_station_monthly"
+ },
+ {
+  "q": "Which station had the most riders in January 2026?",
+  "sql": "SELECT current_name, SUM(riders) AS riders FROM fct_official_monthly WHERE month = '2026-01-01' GROUP BY 1 ORDER BY 2 DESC LIMIT 1"
+ },
+ {
+  "q": "Using all days of the week, which 5 stations with more than 200 taps between 6 and 9am have the highest share of exits among those taps (workplace stations)?",
+  "sql": "SELECT d.current_name, ROUND(100 * SUM(h.exits) / (SUM(h.exits) + SUM(h.entries)), 1) AS exit_share FROM fct_station_hourly h JOIN dim_station d USING (station) WHERE h.hour BETWEEN 6 AND 9 GROUP BY 1 HAVING SUM(h.exits) + SUM(h.entries) > 200 ORDER BY 2 DESC LIMIT 5"
+ },
+ {
+  "q": "In which year did the metro have the fewest riders since 2015?",
+  "sql": "SELECT year(month) AS yr, SUM(riders) AS riders FROM fct_official_monthly WHERE year(month) BETWEEN 2015 AND 2025 GROUP BY 1 ORDER BY 2 LIMIT 1"
+ }
+]

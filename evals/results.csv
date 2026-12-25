@@ -1,0 +1,54 @@
+question,sql_correct,numbers_verified,answer,sql
+How many riders did the Dubai Metro carry in 2025?,True,True,"In 2025, the Dubai Metro carried 294.67 million riders.","SELECT ROUND(SUM(riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly WHERE EXTRACT(YEAR FROM month) = 2025"
+Which 5 stations had the most riders in 2025?,True,True,"In 2025, the BurJuman station led with 17.79 million riders, followed by Al Rigga with 13.85 million. Union recorded 13.56 million riders, while the Mall of the Emirates and Burj Khalifa/ Dubai Mall stations saw 11.18 million and 10.95 million riders, respectively.","SELECT s.current_name, ROUND(SUM(f.riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly f JOIN dim_station s ON f.station = s.station WHERE EXTRACT(YEAR FROM f.month) = 2025 GROUP BY s.current_name ORDER BY total_riders_millions DESC LIMIT 5"
+How many riders did the Red Line carry in 2024?,True,True,"In 2024, the Red Line carried 183.5 million riders.","SELECT ROUND(SUM(riders) / 1000000.0, 2) AS riders_in_millions FROM fct_official_monthly WHERE line = 'Red' AND EXTRACT(YEAR FROM month) = 2024"
+Which month of 2025 had the most riders?,True,True,"December 2025 had the most riders. During this month, total riders reached approximately 27 million.","SELECT strftime(month, '%Y-%m') AS month, ROUND(SUM(riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly WHERE EXTRACT(YEAR FROM month) = 2025 GROUP BY month ORDER BY total_riders_millions DESC LIMIT 1"
+What was total metro ridership each year from 2019 to 2025?,True,True,"Between 2019 and 2025, total metro ridership experienced significant fluctuations, dropping from about 203 million in 2019 to a low of 114 million in 2020. Ridership steadily recovered in the following years, climbing to roughly 225 million in 2022 and reaching nearly 295 million by 2025.","SELECT YEAR(month) AS year, ROUND(SUM(riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly WHERE YEAR(month) BETWEEN 2019 AND 2025 GROUP BY YEAR(month) ORDER BY year"
+By what percent did network riders change from March-September 2025 to March-September 2026?,True,True,"Network ridership decreased by 10.6% from March-September 2025 to March-September 2026. During this period, riders dropped from 164.71 million down to 147.2 million.","WITH period_riders AS ( 
+  SELECT 
+    CASE WHEN year(month) = 2025 THEN '2025' ELSE '2026' END AS period,
+    SUM(riders) AS total_riders
+  FROM fct_official_monthly
+  WHERE month(month) BETWEEN 3 AND 9
+    AND year(month) IN (2025, 2026)
+  GROUP BY 1
+),
+pivoted AS (
+  SELECT 
+    MAX(CASE WHEN period = '2025' THEN total_riders END) AS r_2025,
+    MAX(CASE WHEN period = '2026' THEN total_riders END) AS r_2026
+  FROM period_riders
+)
+SELECT 
+  ROUND(r_2025 / 1e6, 2) AS riders_2025_millions,
+  ROUND(r_2026 / 1e6, 2) AS riders_2026_millions,
+  ROUND(((r_2026 - r_2025) / r_2025) * 100.0, 1) AS pct_change
+FROM pivoted"
+Which 3 stations lost the biggest share of riders in March-September 2026 compared with March-September 2025?,True,True,"Between March and September 2026, Airport Terminal 1 experienced the steepest decline, losing 35.2% of its riders compared to the same period in 2025. Burj Khalifa/Dubai Mall saw the second-largest drop with a 23.3% reduction. Emirates Towers also faced a significant loss, with ridership falling by 21.8%.","WITH period_riders AS (SELECT station, current_name, SUM(CASE WHEN month >= '2025-03-01' AND month <= '2025-09-01' THEN riders ELSE 0 END) AS riders_2025, SUM(CASE WHEN month >= '2026-03-01' AND month <= '2026-09-01' THEN riders ELSE 0 END) AS riders_2026 FROM fct_official_monthly GROUP BY station, current_name), station_shares AS (SELECT current_name, riders_2025, riders_2026, (riders_2026 - riders_2025) / NULLIF(riders_2025, 0) AS yoy_change FROM period_riders WHERE riders_2025 > 10000) SELECT current_name, ROUND(riders_2025 / 1000000.0, 2) AS riders_2025_m, ROUND(riders_2026 / 1000000.0, 2) AS riders_2026_m, ROUND(yoy_change * 100, 1) AS pct_change FROM station_shares ORDER BY yoy_change ASC LIMIT 3"
+Which hour of the day has the most entries on weekdays?,True,True,"The hour with the most entries on weekdays is 18:00 (6 PM), which recorded 18,506 entries. This is significantly higher than the next busiest hour, 17:00 (5 PM), which had 15,119 entries.","SELECT hour, SUM(entries) AS total_entries FROM fct_station_hourly WHERE weekday NOT IN ('Saturday', 'Sunday') GROUP BY hour ORDER BY total_entries DESC LIMIT 20"
+Which stations are interchange stations?,True,True,"The interchange stations are BurJuman and Union, both of which opened on September 9, 2009. They are located in zones 6 and 5, respectively, and each connects the Green and Red lines.","SELECT current_name, lines, opened, zone_id FROM dim_station WHERE is_interchange = TRUE ORDER BY current_name"
+How many stations does the metro have?,True,True,The metro has a total of 53 stations.,SELECT count(*) AS total_stations FROM dim_station
+What share of 2025 riders used the Green Line?,True,True,"In 2025, the Green Line accounted for 33.1% of all riders.","WITH total_2025 AS (    SELECT sum(riders) AS all_riders    FROM fct_official_monthly    WHERE year(month) = 2025), green_2025 AS (    SELECT sum(riders) AS green_riders    FROM fct_official_monthly    WHERE year(month) = 2025 AND line = 'Green') SELECT round(green_2025.green_riders * 100.0 / total_2025.all_riders, 1) AS green_line_share_pct FROM total_2025, green_2025"
+"What is the total forecast of riders for the next 12 months if the 2026 drop continues, and if ridership recovers?",True,True,"If the 2026 drop continues, the total forecast of riders for the next 12 months is approximately 249 million. However, if ridership recovers, the forecast rises to about 279 million.","SELECT ROUND(SUM(p50_continue) / 1000000.0, 2) AS total_forecast_continue_millions, ROUND(SUM(p50_recover) / 1000000.0, 2) AS total_forecast_recover_millions FROM forecast_station_monthly"
+Which station had the most riders in January 2026?,True,True,"In January 2026, BurJuman had the most riders. The station recorded a total of 1.64 million riders during the month.","SELECT current_name, ROUND(SUM(riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly WHERE month = '2026-01-01' GROUP BY current_name ORDER BY total_riders_millions DESC LIMIT 1"
+"Using all days of the week, which 5 stations with more than 200 taps between 6 and 9am have the highest share of exits among those taps (workplace stations)?",True,True,"The top five workplace stations with over 200 morning taps and the highest exit shares are Creek, Al Fardan Exchange, Dubai Healthcare City, Life Pharmacy, and Al Garhoud. Their exit shares range from about 86% to 88%, with total taps between 332 and 1,438.","WITH morning_taps AS ( 
+    SELECT 
+        h.station, 
+        s.current_name, 
+        SUM(h.entries) AS total_entries, 
+        SUM(h.exits) AS total_exits, 
+        SUM(h.entries + h.exits) AS total_taps 
+    FROM fct_station_hourly h 
+    JOIN dim_station s ON h.station = s.station 
+    WHERE h.hour BETWEEN 6 AND 9 
+    GROUP BY h.station, s.current_name 
+) 
+SELECT 
+    current_name, 
+    total_taps, 
+    ROUND(100.0 * total_exits / total_taps, 1) AS share_of_exits 
+FROM morning_taps 
+WHERE total_taps > 200 
+ORDER BY share_of_exits DESC 
+LIMIT 5"
+In which year did the metro have the fewest riders since 2015?,True,True,"In 2020, the metro had the fewest riders since 2015, with a total of 113.63 million riders.","SELECT year(month) AS yr, ROUND(SUM(riders) / 1000000.0, 2) AS total_riders_millions FROM fct_official_monthly WHERE year(month) BETWEEN 2015 AND 2025 GROUP BY yr ORDER BY total_riders_millions ASC LIMIT 1"

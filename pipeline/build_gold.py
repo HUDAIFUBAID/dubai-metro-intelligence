@@ -61,6 +61,16 @@ GROUP BY 1, 2, 3, 4
 ORDER BY 1, 2, 4
 """)
 
+# 1d. Take each station's lines from the official data (the tap sample lists interchange stations under one line only)
+con.sql("""
+CREATE OR REPLACE TABLE dim_station AS
+SELECT d.* REPLACE (COALESCE(o.lines, d.lines) AS lines, COALESCE(o.lines, d.lines) LIKE '%+%' AS is_interchange)
+FROM dim_station d
+LEFT JOIN (SELECT station, string_agg(DISTINCT line, '+' ORDER BY line) AS lines
+           FROM fct_official_monthly GROUP BY 1) o USING (station)
+ORDER BY station
+""")
+
 # 2. Daily entries and exits per station (uses every row)
 con.sql(f"""
 CREATE OR REPLACE TABLE fct_station_daily AS

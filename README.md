@@ -26,7 +26,7 @@ An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RT
 13. **An anomaly detector finds known events automatically:** COVID, Expo 2020 Dubai, the April 2024 floods and the 2026 drop, plus single-station closures.
 
 **Optimization**
-14. **A MILP timetable model (SciPy) shows today's trains are enough; the issue is when they run.** Moving trains to the 7–8am and 5–7pm peaks, with the same daily total, removes all overcrowded hours on the Red Line and saves about 1,150 passenger-hours per weekday on the Red Line and 490 on the Green Line versus an even timetable. The result holds across a sensitivity check of the main assumption.
+14. **A MILP timetable model (SciPy) shows today's trains are enough; the issue is when they run.** Moving trains to the 7–8am and 5–7pm peaks, with the same daily total, removes all overcrowded hours on the Red Line and saves about 1,240 passenger-hours per weekday on the Red Line and 470 on the Green Line versus an even timetable. The result holds across a sensitivity check of the main assumption.
 
 ## How the data was handled
 
@@ -76,7 +76,7 @@ Then open the notebooks in order (02 to 05) and run all cells.
 | 3 | Forecasting: monthly riders per station with uncertainty ranges, backtests, scenarios | ✅ |
 | 4 | Causal analysis of events, anomaly detection | ✅ |
 | 5 | Train frequency optimization (MILP) | ✅ |
-| 6 | AI analyst: Gemini agents, text-to-SQL, evals | ⏳ |
+| 6 | AI analyst: Gemini text-to-SQL with a read-only guard, number checking and a 15-question benchmark | 🔄 |
 | 7 | App and deployment | ⏳ |
 
 ## Tech stack
