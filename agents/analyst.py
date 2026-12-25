@@ -15,7 +15,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-GOLD = ROOT / "data" / "gold"
+GOLD = ROOT / "data" / "gold"           # override with the GOLD_DIR environment variable
 CACHE = ROOT / ".cache" / "llm_cache.json"
 
 TABLES = {
@@ -46,8 +46,9 @@ class Analyst:
         self.use_cache = use_cache
         self._client = None
         self.con = duckdb.connect()
+        gold = Path(os.getenv("GOLD_DIR", GOLD))
         for t in TABLES:
-            p = GOLD / f"{t}.parquet"
+            p = gold / f"{t}.parquet"
             if p.exists():
                 self.con.execute(f"CREATE VIEW {t} AS SELECT * FROM read_parquet('{p.as_posix()}')")
         self.schema = self._schema_text()

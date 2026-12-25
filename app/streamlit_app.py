@@ -1,0 +1,214 @@
+"""Dubai Metro Demand Intelligence: interactive app.
+
+  streamlit run app/streamlit_app.py
+"""
+import os, sys
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+APP = Path(__file__).resolve().parent
+ROOT = APP.parent
+sys.path.insert(0, str(ROOT))
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")                      # local runs: read the Gemini key from .env
+except ImportError:
+    pass
+DATA = APP / "data" if (APP / "data" / "dim_station.parquet").exists() else ROOT / "data" / "gold"
+
+st.set_page_config(page_title="Dubai Metro Demand Intelligence", page_icon="🚇", layout="wide")
+RED, GREEN, BLUE, GREY = "#d62728", "#2ca02c", "#4c72b0", "#8c8c8c"
+
+
+@st.cache_data
+def load():
+    q = lambda sql: duckdb.sql(sql.replace("{d}", DATA.as_posix())).df()
+    stations = q("SELECT * FROM '{d}/dim_station.parquet'")
+    official = q("SELECT * FROM '{d}/fct_official_monthly.parquet'")
+    official["month"] = pd.to_datetime(official["month"])
+    hourly = q("""SELECT hour, weekday IN ('Saturday','Sunday') AS weekend, station,
+                         SUM(entries) entries, SUM(exits) exits
+                  FROM '{d}/fct_station_hourly.parquet' GROUP BY ALL""")
+    forecast = q("SELECT * FROM '{d}/forecast_station_monthly.parquet'")
+    forecast["month"] = pd.to_datetime(forecast["month"])
+    return stations, official, hourly, forecast
+
+
+stations, official, hourly, forecast = load()
+names = stations.set_index("station")["current_name"]
+last_month = official["month"].max()
+
+st.title("🚇 Dubai Metro Demand Intelligence")
+st.caption(f"Official RTA ridership {official['month'].min():%b %Y} to {last_month:%b %Y} and a sample of card taps, "
+           "from Data Dubai. Built by Hudaif Ubaid · [GitHub](https://github.com/HUDAIFUBAID/dubai-metro-intelligence)")
+
+tab_overview, tab_station, tab_drop, tab_forecast, tab_ask = st.tabs(
+    ["Overview", "Station explorer", "2026 drop", "Forecast", "Ask the analyst"])
+
+# ---------------- Overview ----------------
+with tab_overview:
+    yearly = official.groupby(official["month"].dt.year)["riders"].sum() / 1e6
+    full = yearly.loc[:2025]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Riders in 2025", f"{full[2025]:.0f}M", f"{(full[2025]/full[2024]-1)*100:+.1f}% vs 2024")
+    c2.metric("Growth 2022 → 2025", f"{(full[2025]/full[2022]-1)*100:+.0f}%")
+    c3.metric("Stations", f"{len(stations)}")
+    top10 = official[official["month"].dt.year == 2025].groupby("current_name")["riders"].sum().nlargest(10)
+    c4.metric("Share of the top 10 stations", f"{top10.sum() / (full[2025]*1e6) * 100:.0f}%")
+
+    fig = go.Figure(go.Bar(x=full.index, y=full.values, marker_color=[RED if y == 2020 else BLUE for y in full.index],
+                           text=[f"{v:.0f}" for v in full.values], textposition="outside"))
+    fig.update_layout(title="Riders per year (millions). Red = 2020, COVID", height=380, margin=dict(t=50, b=20),
+                      yaxis_title="millions")
+    st.plotly_chart(fig, width="stretch")
+
+    left, right = st.columns(2)
+    with left:
+        t = top10.sort_values() / 1e6
+        fig = px.bar(t, orientation="h", title="Top 10 stations, 2025 (millions of riders)", labels={"value": "", "current_name": ""})
+        fig.update_layout(showlegend=False, height=420, margin=dict(t=50))
+        st.plotly_chart(fig, width="stretch")
+    with right:
+        h = hourly.groupby(["hour", "weekend"])["entries"].sum().reset_index()
+        h["share"] = h["entries"] / h.groupby("weekend")["entries"].transform("sum") * 100
+        h["day"] = h["weekend"].map({False: "Weekday", True: "Weekend"})
+        fig = px.line(h, x="hour", y="share", color="day", markers=True,
+                      title="When riders travel: % of the day's entries by hour (sample)",
+                      color_discrete_map={"Weekday": BLUE, "Weekend": GREY}, labels={"share": "% of entries", "day": ""})
+        fig.update_layout(height=420, margin=dict(t=50))
+        st.plotly_chart(fig, width="stretch")
+
+    m = stations.merge(top10.rename("riders").reset_index(), on="current_name", how="left")
+    m = m.merge(official[official["month"].dt.year == 2025].groupby("station")["riders"].sum().rename("riders_2025"),
+                left_on="station", right_index=True)
+    m["line"] = m["lines"].replace({"Green+Red": "Interchange"})
+    fig = px.scatter_map(m, lat="lat", lon="lon", size="riders_2025", color="line", hover_name="current_name",
+                         hover_data={"riders_2025": ":,", "lat": False, "lon": False, "line": False},
+                         color_discrete_map={"Red": RED, "Green": GREEN, "Interchange": "#6a3d9a"},
+                         zoom=10, height=520, map_style="carto-positron", title="Stations by riders, 2025")
+    st.plotly_chart(fig, width="stretch")
+
+# ---------------- Station explorer ----------------
+with tab_station:
+    choice = st.selectbox("Station", sorted(names.unique()), index=sorted(names.unique()).index("BurJuman"))
+    sid = names[names == choice].index[0]
+    s = official[official["station"] == sid].groupby("month")["riders"].sum().reset_index()
+    f = forecast[forecast["station"] == sid]
+    row = stations[stations["station"] == sid].iloc[0]
+    y25 = s[s["month"].dt.year == 2025]["riders"].sum()
+    rank = official[official["month"].dt.year == 2025].groupby("station")["riders"].sum().rank(ascending=False)[sid]
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Riders in 2025", f"{y25/1e6:.2f}M")
+    c2.metric("Rank in 2025", f"{int(rank)} of {len(stations)}")
+    c3.metric("Line", row["lines"].replace("Green+Red", "Red + Green (interchange)"))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=s["month"], y=s["riders"], name="actual", line=dict(color="black")))
+    for sc, col, lbl in [("recover", GREEN, "forecast: recovery"), ("continue", RED, "forecast: drop continues")]:
+        fig.add_trace(go.Scatter(x=list(f["month"]) + list(f["month"][::-1]),
+                                 y=list(f[f"p90_{sc}"]) + list(f[f"p10_{sc}"][::-1]),
+                                 fill="toself", fillcolor=col, opacity=0.15, line=dict(width=0), showlegend=False, hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=f["month"], y=f[f"p50_{sc}"], name=lbl, line=dict(color=col, dash="dash")))
+    fig.update_layout(title=f"{choice}: riders per month, with 12-month forecast ranges", height=420,
+                      yaxis_title="riders", margin=dict(t=50))
+    st.plotly_chart(fig, width="stretch")
+
+    hs = hourly[(hourly["station"] == sid) & (~hourly["weekend"])].groupby("hour")[["entries", "exits"]].sum()
+    if hs.sum().sum() > 0:
+        hs = hs / hs.sum().sum() * 100
+        fig = px.bar(hs.reset_index().melt("hour"), x="hour", y="value", color="variable", barmode="group",
+                     color_discrete_map={"entries": BLUE, "exits": "#dd8452"},
+                     title=f"{choice}: weekday entries and exits by hour (% of taps, sample)",
+                     labels={"value": "% of taps", "variable": ""})
+        fig.update_layout(height=360, margin=dict(t=50))
+        st.plotly_chart(fig, width="stretch")
+        am = hourly[(hourly["station"] == sid) & hourly["hour"].between(6, 9)][["entries", "exits"]].sum()
+        share = am["exits"] / am.sum() * 100 if am.sum() else 0
+        kind = "a workplace station (people arrive in the morning)" if share > 60 else \
+               "a home station (people leave in the morning)" if share < 40 else "a mixed station"
+        st.info(f"Between 6 and 9am, {share:.0f}% of taps at {choice} are exits, so it behaves like {kind}.")
+
+# ---------------- 2026 drop ----------------
+with tab_drop:
+    a = official[official["month"].between("2026-03-01", "2026-09-01")].groupby("current_name")["riders"].sum()
+    b = official[official["month"].between("2025-03-01", "2025-09-01")].groupby("current_name")["riders"].sum()
+    chg = ((a / b - 1) * 100).dropna().sort_values()
+    net = (a.sum() / b.sum() - 1) * 100
+    st.subheader(f"From March 2026 metro riders fell {abs(net):.0f}% versus a year earlier")
+    st.write("RTA reported 12% fewer public transport journeys in the first half of 2026; the press linked it to the "
+             "regional conflict (fewer tourists, remote work, distance learning). Tourist and office stations fell most.")
+    fig = go.Figure(go.Bar(x=chg.values, y=chg.index, orientation="h",
+                           marker_color=[RED if v < net else GREY for v in chg.values],
+                           text=[f"{v:.0f}%" for v in chg.values], textposition="outside"))
+    fig.add_vline(x=net, line_dash="dash", annotation_text=f"network {net:.0f}%")
+    fig.update_layout(height=1100, title="Change in riders, Mar-Sep 2026 vs Mar-Sep 2025", xaxis_title="% change",
+                      margin=dict(t=50, l=10))
+    st.plotly_chart(fig, width="stretch")
+
+# ---------------- Forecast ----------------
+with tab_forecast:
+    netf = forecast.groupby("month")[[c for c in forecast.columns if c.startswith("p")]].sum() / 1e6
+    hist = official[official["month"] >= "2024-10-01"].groupby("month")["riders"].sum() / 1e6
+    gap = netf["p50_recover"].sum() - netf["p50_continue"].sum()
+    st.subheader(f"Next 12 months: {gap:.0f}M riders depend on whether the 2026 drop ends")
+    c1, c2 = st.columns(2)
+    c1.metric("If the drop continues", f"{netf['p50_continue'].sum():.0f}M riders")
+    c2.metric("If ridership recovers", f"{netf['p50_recover'].sum():.0f}M riders")
+    fig = go.Figure(go.Scatter(x=hist.index, y=hist.values, name="actual", line=dict(color="black")))
+    for sc, col, lbl in [("recover", GREEN, "Recovery"), ("continue", RED, "Drop continues")]:
+        fig.add_trace(go.Scatter(x=list(netf.index) + list(netf.index[::-1]),
+                                 y=list(netf[f"p90_{sc}"]) + list(netf[f"p10_{sc}"][::-1]), fill="toself",
+                                 fillcolor=col, opacity=0.15, line=dict(width=0), showlegend=False, hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=netf.index, y=netf[f"p50_{sc}"], name=lbl, line=dict(color=col, dash="dash")))
+    fig.update_layout(height=440, yaxis_title="riders per month (millions)", margin=dict(t=30))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("LightGBM model, 7.0% error in a normal-year backtest; shaded bands are P10-P90 ranges sized from past errors.")
+
+# ---------------- Ask the analyst ----------------
+with tab_ask:
+    st.subheader("Ask a question about the data")
+    st.write("Gemini writes a read-only SQL query over the project tables, runs it, and answers. "
+             "Every number in the answer is checked against the query result.")
+    key = os.getenv("GEMINI_API_KEY")
+    try:                                            # online: Streamlit Cloud secrets
+        key = key or st.secrets.get("GEMINI_API_KEY")
+        if st.secrets.get("GEMINI_MODEL"):
+            os.environ.setdefault("GEMINI_MODEL", st.secrets["GEMINI_MODEL"])
+    except Exception:
+        pass
+    if not key:
+        st.warning("No Gemini API key set. Add GEMINI_API_KEY to .env (local) or to the app's secrets (online).")
+    else:
+        os.environ["GEMINI_API_KEY"] = key
+        os.environ["GOLD_DIR"] = str(DATA)
+
+        @st.cache_resource
+        def analyst():
+            from agents.analyst import Analyst
+            return Analyst()
+
+        examples = ["Which 5 stations had the most riders in 2025?",
+                    "How many riders did the Red Line carry in 2024?",
+                    "Which 3 stations lost the biggest share of riders in March-September 2026 compared with March-September 2025?",
+                    "Which hour of the day has the most entries on weekdays?"]
+        pick = st.selectbox("Try an example, or type your own below", [""] + examples)
+        question = st.text_input("Your question", value=pick, max_chars=300)
+        if st.button("Ask", type="primary") and question.strip():
+            with st.spinner("Thinking..."):
+                try:
+                    r = analyst().ask(question.strip())
+                except Exception as e:
+                    r = None
+                    st.error(f"Gemini could not answer right now ({str(e)[:150]}). Try again in a minute.")
+            if r:
+                st.success(r["answer"])
+                st.caption("✅ Numbers verified against the data" if r["verified"] else "⚠️ Some numbers could not be verified")
+                with st.expander("SQL and data"):
+                    st.code(r["sql"] or "-", language="sql")
+                    if r["result"] is not None:
+                        st.dataframe(r["result"], width="stretch")
