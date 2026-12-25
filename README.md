@@ -2,7 +2,7 @@
 
 An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, forecasting with uncertainty ranges, causal impact analysis, anomaly detection and timetable optimization. It ends with an AI analyst built on Gemini that answers questions about the data in plain English.
 
-**Status:** Phases 1–6 done (data engineering, exploration, forecasting, causal analysis, optimization, AI analyst). Phase 7 (app and deployment) next.
+**Status:** All 7 phases done: data engineering, exploration, forecasting, causal analysis, optimization, AI analyst and an interactive Streamlit app (`app/streamlit_app.py`).
 
 ## Key findings
 
@@ -92,7 +92,7 @@ python -m evals.run_evals                               # 15-question benchmark 
 | 4 | Causal analysis of events, anomaly detection | ✅ |
 | 5 | Train frequency optimization (MILP) | ✅ |
 | 6 | AI analyst: Gemini text-to-SQL with a read-only guard, number checking and a 15-question benchmark | ✅ |
-| 7 | App and deployment | ⏳ |
+| 7 | Streamlit app: overview, station map, station explorer, 2026 drop, forecast, AI analyst | ✅ |
 
 ## Tech stack
 
@@ -108,5 +108,7 @@ Python, SQL, DuckDB, pandas, Parquet, matplotlib, seaborn, plotly, LightGBM, con
 ## Data and licence
 
 Data: Dubai Roads and Transport Authority (RTA) and Dubai Data and Statistics Establishment (DDSE), via [Data Dubai](https://data.dubai), used under its open data licence. See [`data/SOURCES.md`](data/SOURCES.md).
+
+*Independent portfolio project. Not affiliated with or endorsed by RTA or DDSE.*
 
 **Author:** Hudaif Ubaid · [Portfolio](https://hudaifubaid.github.io/) · [GitHub](https://github.com/HUDAIFUBAID)

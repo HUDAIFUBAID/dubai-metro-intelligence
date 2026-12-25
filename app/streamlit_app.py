@@ -63,8 +63,10 @@ names = stations.set_index("station")["current_name"]
 last_month = official["month"].max()
 
 st.title("🚇 Dubai Metro Demand Intelligence")
-st.caption(f"Official RTA ridership {official['month'].min():%b %Y} to {last_month:%b %Y} and a sample of card taps, "
-           "from Data Dubai. Built by Hudaif Ubaid · [GitHub](https://github.com/HUDAIFUBAID/dubai-metro-intelligence)")
+st.caption(f"Data: Roads and Transport Authority (RTA) and DDSE via [Dubai Data](https://data.dubai) open data, "
+           f"official ridership {official['month'].min():%b %Y} to {last_month:%b %Y} plus a sample of card taps. "
+           "Built by Hudaif Ubaid · [GitHub](https://github.com/HUDAIFUBAID/dubai-metro-intelligence) · "
+           "Independent portfolio project, not affiliated with or endorsed by RTA.")
 
 tab_overview, tab_station, tab_drop, tab_forecast, tab_ask = st.tabs(
     ["Overview", "Station explorer", "2026 drop", "Forecast", "Ask the analyst"])
