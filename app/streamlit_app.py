@@ -23,6 +23,23 @@ DATA = APP / "data" if (APP / "data" / "dim_station.parquet").exists() else ROOT
 
 st.set_page_config(page_title="Dubai Metro Demand Intelligence", page_icon="🚇", layout="wide")
 RED, GREEN, BLUE, GREY = "#d62728", "#2ca02c", "#4c72b0", "#8c8c8c"
+ORANGE = "#dd8452"
+
+
+def hour_label(h):
+    """5 -> '5am', 17 -> '5pm'."""
+    h = int(h)
+    return f"{h % 12 or 12}{'am' if h < 12 else 'pm'}"
+
+
+def show(fig, height=None, **kw):
+    """Same clean look for every chart: no toolbar, no accidental zoom, readable hover and legend on top."""
+    fig.update_layout(dragmode=False, font=dict(size=13), hoverlabel=dict(font_size=13),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
+                      margin=dict(t=95, l=10, r=10, b=10), title=dict(font=dict(size=16), y=0.97, yanchor="top"))
+    if height:
+        fig.update_layout(height=height)
+    return st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "scrollZoom": False}, **kw)
 
 
 @st.cache_data
@@ -63,27 +80,42 @@ with tab_overview:
     top10 = official[official["month"].dt.year == 2025].groupby("current_name")["riders"].sum().nlargest(10)
     c4.metric("Share of the top 10 stations", f"{top10.sum() / (full[2025]*1e6) * 100:.0f}%")
 
+    growth = full.pct_change() * 100
     fig = go.Figure(go.Bar(x=full.index, y=full.values, marker_color=[RED if y == 2020 else BLUE for y in full.index],
-                           text=[f"{v:.0f}" for v in full.values], textposition="outside"))
-    fig.update_layout(title="Riders per year (millions). Red = 2020, COVID", height=380, margin=dict(t=50, b=20),
-                      yaxis_title="millions")
-    st.plotly_chart(fig, width="stretch")
+                           text=[f"{v:.0f}M" for v in full.values], textposition="outside", cliponaxis=False,
+                           customdata=growth.fillna(0).values,
+                           hovertemplate="<b>%{x}</b><br>%{y:.0f} million riders<br>%{customdata:+.1f}% vs year before<extra></extra>"))
+    fig.add_annotation(x=2020, y=full[2020], text="COVID", showarrow=True, arrowhead=0, ay=-45, font=dict(color=RED))
+    fig.update_layout(title="Riders per year, in millions (2026 is left out: the year is not finished)",
+                      xaxis=dict(dtick=1, tickangle=0), yaxis=dict(visible=False, range=[0, full.max() * 1.15]))
+    show(fig, 400)
 
     left, right = st.columns(2)
     with left:
         t = top10.sort_values() / 1e6
-        fig = px.bar(t, orientation="h", title="Top 10 stations, 2025 (millions of riders)", labels={"value": "", "current_name": ""})
-        fig.update_layout(showlegend=False, height=420, margin=dict(t=50))
-        st.plotly_chart(fig, width="stretch")
+        fig = go.Figure(go.Bar(x=t.values, y=t.index, orientation="h", marker_color=BLUE,
+                               text=[f"{v:.1f}M" for v in t.values], textposition="outside", cliponaxis=False,
+                               hovertemplate="<b>%{y}</b><br>%{x:.2f} million riders in 2025<extra></extra>"))
+        fig.update_layout(title="Top 10 stations, riders in 2025", xaxis=dict(visible=False, range=[0, t.max() * 1.2]))
+        show(fig, 430)
     with right:
         h = hourly.groupby(["hour", "weekend"])["entries"].sum().reset_index()
         h["share"] = h["entries"] / h.groupby("weekend")["entries"].transform("sum") * 100
-        h["day"] = h["weekend"].map({False: "Weekday", True: "Weekend"})
-        fig = px.line(h, x="hour", y="share", color="day", markers=True,
-                      title="When riders travel: % of the day's entries by hour (sample)",
-                      color_discrete_map={"Weekday": BLUE, "Weekend": GREY}, labels={"share": "% of entries", "day": ""})
-        fig.update_layout(height=420, margin=dict(t=50))
-        st.plotly_chart(fig, width="stretch")
+        h = h[h["hour"] >= 5]                                  # metro is closed at night
+        fig = go.Figure()
+        for wk, col, lbl in [(False, BLUE, "Weekday"), (True, ORANGE, "Weekend")]:
+            d = h[h["weekend"] == wk]
+            fig.add_trace(go.Scatter(x=d["hour"], y=d["share"], name=lbl, mode="lines+markers", line=dict(color=col, width=3),
+                                     customdata=[hour_label(x) for x in d["hour"]],
+                                     hovertemplate=f"{lbl}, %{{customdata}}: %{{y:.1f}}% of the day's entries<extra></extra>"))
+        wd = h[~h["weekend"]].set_index("hour")["share"]
+        for hr, txt in [(wd.loc[5:11].idxmax(), "Morning peak"), (wd.loc[14:23].idxmax(), "Evening peak")]:
+            fig.add_annotation(x=hr, y=wd[hr], text=f"{txt}<br>{hour_label(hr)}", showarrow=True, arrowhead=0, ay=-35)
+        fig.update_layout(title="When riders travel: % of the day's entries by hour",
+                          xaxis=dict(tickvals=list(range(5, 24, 3)), ticktext=[hour_label(x) for x in range(5, 24, 3)]),
+                          yaxis=dict(ticksuffix="%", range=[0, h["share"].max() * 1.3]), hovermode="x unified")
+        show(fig, 430)
+        st.caption("From the card-tap sample. Weekend here means Saturday and Sunday.")
 
     # ---- network map ----
     st.subheader("The network: where riders enter")
@@ -180,26 +212,40 @@ with tab_station:
     c2.metric("Rank in 2025", f"{int(rank)} of {len(stations)}")
     c3.metric("Line", row["lines"].replace("Green+Red", "Red + Green"), help="Interchange station" if row["is_interchange"] else None)
 
+    period = st.radio("Show", ["Last 3 years + forecast", "Full history"], horizontal=True, key="station_period")
+    if period.startswith("Last"):
+        s = s[s["month"] >= s["month"].max() - pd.DateOffset(years=3)]
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=s["month"], y=s["riders"], name="actual", line=dict(color="black")))
-    for sc, col, lbl in [("recover", GREEN, "forecast: recovery"), ("continue", RED, "forecast: drop continues")]:
+    fig.add_trace(go.Scatter(x=s["month"], y=s["riders"] / 1e6, name="Actual", line=dict(color=BLUE, width=3),
+                             hovertemplate="Actual: %{y:.2f}M<extra></extra>"))
+    for sc, col, lbl in [("recover", GREEN, "Forecast if riders recover"), ("continue", RED, "Forecast if the drop continues")]:
         fig.add_trace(go.Scatter(x=list(f["month"]) + list(f["month"][::-1]),
-                                 y=list(f[f"p90_{sc}"]) + list(f[f"p10_{sc}"][::-1]),
+                                 y=list(f[f"p90_{sc}"] / 1e6) + list(f[f"p10_{sc}"][::-1] / 1e6),
                                  fill="toself", fillcolor=col, opacity=0.15, line=dict(width=0), showlegend=False, hoverinfo="skip"))
-        fig.add_trace(go.Scatter(x=f["month"], y=f[f"p50_{sc}"], name=lbl, line=dict(color=col, dash="dash")))
-    fig.update_layout(title=f"{choice}: riders per month, with 12-month forecast ranges", height=420,
-                      yaxis_title="riders", margin=dict(t=50))
-    st.plotly_chart(fig, width="stretch")
+        fig.add_trace(go.Scatter(x=f["month"], y=f[f"p50_{sc}"] / 1e6, name=lbl, line=dict(color=col, dash="dash", width=2.5),
+                                 customdata=f[[f"p10_{sc}", f"p90_{sc}"]].values / 1e6,
+                                 hovertemplate=lbl.replace("Forecast if ", "") + ": %{y:.2f}M (likely %{customdata[0]:.2f}–%{customdata[1]:.2f}M)<extra></extra>"))
+    if len(f):
+        fig.add_vline(x=f["month"].min(), line_dash="dot", line_color=GREY)
+        fig.add_annotation(x=f["month"].min(), y=1, yref="paper", text="forecast →", showarrow=False, xanchor="left", yanchor="top")
+    fig.update_layout(title=f"{choice}: riders per month, in millions", hovermode="x unified",
+                      xaxis=dict(hoverformat="%b %Y"), yaxis=dict(ticksuffix="M", rangemode="tozero"))
+    show(fig, 440)
+    st.caption("Shaded bands show the likely range (80% of past forecast errors fell inside it).")
 
     hs = hourly[(hourly["station"] == sid) & (~hourly["weekend"])].groupby("hour")[["entries", "exits"]].sum()
+    hs = hs.loc[hs.index >= 5]
     if hs.sum().sum() > 0:
         hs = hs / hs.sum().sum() * 100
-        fig = px.bar(hs.reset_index().melt("hour"), x="hour", y="value", color="variable", barmode="group",
-                     color_discrete_map={"entries": BLUE, "exits": "#dd8452"},
-                     title=f"{choice}: weekday entries and exits by hour (% of taps, sample)",
-                     labels={"value": "% of taps", "variable": ""})
-        fig.update_layout(height=360, margin=dict(t=50))
-        st.plotly_chart(fig, width="stretch")
+        fig = go.Figure()
+        for c, col, lbl in [("entries", BLUE, "Entering (tap in)"), ("exits", ORANGE, "Leaving (tap out)")]:
+            fig.add_trace(go.Bar(x=hs.index, y=hs[c], name=lbl, marker_color=col,
+                                 customdata=[hour_label(x) for x in hs.index],
+                                 hovertemplate=f"{lbl.split(' (')[0]} at %{{customdata}}: %{{y:.1f}}% of taps<extra></extra>"))
+        fig.update_layout(title=f"{choice}: when people enter and leave on weekdays", barmode="group",
+                          xaxis=dict(tickvals=list(range(5, 24, 2)), ticktext=[hour_label(x) for x in range(5, 24, 2)]),
+                          yaxis=dict(ticksuffix="%"), hovermode="x unified")
+        show(fig, 380)
         am = hourly[(hourly["station"] == sid) & hourly["hour"].between(6, 9)][["entries", "exits"]].sum()
         share = am["exits"] / am.sum() * 100 if am.sum() else 0
         kind = "a workplace station (people arrive in the morning)" if share > 60 else \
@@ -215,13 +261,27 @@ with tab_drop:
     st.subheader(f"From March 2026 metro riders fell {abs(net):.0f}% versus a year earlier")
     st.write("RTA reported 12% fewer public transport journeys in the first half of 2026; the press linked it to the "
              "regional conflict (fewer tourists, remote work, distance learning). Tourist and office stations fell most.")
-    fig = go.Figure(go.Bar(x=chg.values, y=chg.index, orientation="h",
-                           marker_color=[RED if v < net else GREY for v in chg.values],
-                           text=[f"{v:.0f}%" for v in chg.values], textposition="outside"))
-    fig.add_vline(x=net, line_dash="dash", annotation_text=f"network {net:.0f}%")
-    fig.update_layout(height=1100, title="Change in riders, Mar-Sep 2026 vs Mar-Sep 2025", xaxis_title="% change",
-                      margin=dict(t=50, l=10))
-    st.plotly_chart(fig, width="stretch")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Network change", f"{net:.0f}%")
+    c2.metric("Biggest fall", chg.index[0], f"{chg.iloc[0]:.0f}%")
+    c3.metric("Held up best", chg.index[-1], f"{chg.iloc[-1]:+.0f}%")
+    view = st.radio("Show", ["10 biggest falls", "10 that held up best", "All 53 stations"], horizontal=True, key="drop_view")
+    d = chg.head(10) if view.startswith("10 biggest") else chg.tail(10) if view.startswith("10 that") else chg
+    d = d.sort_values(ascending=not view.startswith("10 that"))   # the most important bar goes on top
+    fig = go.Figure(go.Bar(x=d.values, y=d.index, orientation="h",
+                           marker_color=[RED if v < net else GREEN if v >= 0 else GREY for v in d.values],
+                           text=[f"{v:+.0f}%" for v in d.values], textposition="outside", cliponaxis=False,
+                           customdata=[(a[n] - b[n]) / 1e3 for n in d.index],
+                           hovertemplate="<b>%{y}</b><br>%{x:+.1f}% vs 2025<br>%{customdata:+,.0f}K riders<extra></extra>"))
+    fig.add_vline(x=net, line_dash="dash", line_color=GREY,
+                  annotation_text=f"network average {net:.0f}%", annotation_position="top")
+    lo, hi = min(d.min(), net, 0), max(d.max(), 0)
+    pad = (hi - lo) * 0.15 + 2
+    fig.update_layout(title="Change in riders, March–September 2026 vs the same months of 2025",
+                      xaxis=dict(ticksuffix="%", range=[lo - pad, hi + pad], zeroline=True),
+                      yaxis=dict(autorange="reversed"))
+    show(fig, max(380, 28 * len(d) + 120))
+    st.caption("Red: fell more than the network. Grey: fell less than the network. Green: grew. Hover a bar for the change in riders.")
 
 # ---------------- Forecast ----------------
 with tab_forecast:
@@ -232,15 +292,22 @@ with tab_forecast:
     c1, c2 = st.columns(2)
     c1.metric("If the drop continues", f"{netf['p50_continue'].sum():.0f}M riders")
     c2.metric("If ridership recovers", f"{netf['p50_recover'].sum():.0f}M riders")
-    fig = go.Figure(go.Scatter(x=hist.index, y=hist.values, name="actual", line=dict(color="black")))
-    for sc, col, lbl in [("recover", GREEN, "Recovery"), ("continue", RED, "Drop continues")]:
+    fig = go.Figure(go.Scatter(x=hist.index, y=hist.values, name="Actual", line=dict(color=BLUE, width=3),
+                               hovertemplate="Actual: %{y:.1f}M<extra></extra>"))
+    for sc, col, lbl in [("recover", GREEN, "If riders recover"), ("continue", RED, "If the drop continues")]:
         fig.add_trace(go.Scatter(x=list(netf.index) + list(netf.index[::-1]),
                                  y=list(netf[f"p90_{sc}"]) + list(netf[f"p10_{sc}"][::-1]), fill="toself",
                                  fillcolor=col, opacity=0.15, line=dict(width=0), showlegend=False, hoverinfo="skip"))
-        fig.add_trace(go.Scatter(x=netf.index, y=netf[f"p50_{sc}"], name=lbl, line=dict(color=col, dash="dash")))
-    fig.update_layout(height=440, yaxis_title="riders per month (millions)", margin=dict(t=30))
-    st.plotly_chart(fig, width="stretch")
-    st.caption("LightGBM model, 7.0% error in a normal-year backtest; shaded bands are P10-P90 ranges sized from past errors.")
+        fig.add_trace(go.Scatter(x=netf.index, y=netf[f"p50_{sc}"], name=lbl, line=dict(color=col, dash="dash", width=2.5),
+                                 customdata=netf[[f"p10_{sc}", f"p90_{sc}"]].values,
+                                 hovertemplate=lbl + ": %{y:.1f}M (likely %{customdata[0]:.1f}–%{customdata[1]:.1f}M)<extra></extra>"))
+    fig.add_vline(x=netf.index.min(), line_dash="dot", line_color=GREY)
+    fig.add_annotation(x=netf.index.min(), y=1, yref="paper", text="forecast →", showarrow=False, xanchor="left", yanchor="top")
+    fig.update_layout(title="Metro riders per month, in millions", hovermode="x unified",
+                      xaxis=dict(hoverformat="%b %Y"), yaxis=dict(ticksuffix="M"))
+    show(fig, 460)
+    st.caption("LightGBM model with 7.0% error when tested on a normal past year. Shaded bands show the likely range "
+               "(80% of past forecast errors fell inside it). Hover the chart to read any month.")
 
 # ---------------- Ask the analyst ----------------
 with tab_ask:
