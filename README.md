@@ -1,16 +1,32 @@
 # Dubai Metro Demand Intelligence
 
-An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, and (in progress) forecasting, causal analysis, service optimization and an AI analyst built on Gemini.
+An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, forecasting with uncertainty ranges, causal impact analysis, anomaly detection and timetable optimization. An AI analyst built on Gemini is in progress.
 
-**Status:** Phase 1 (data engineering) and Phase 2 (exploratory analysis) done. Phase 3 (forecasting) in progress.
+**Status:** Phases 1–5 done (data engineering, exploration, forecasting, causal analysis, optimization). Phase 6 (AI analyst) in progress.
 
-## Key findings so far
+## Key findings
 
+**Demand patterns**
 1. **Ridership grew 31% from 2022 to 2025** (225M to 295M riders a year) and passed the pre-COVID peak of 204M (2018).
 2. **10 of 53 stations take 40% of all entries**, most of them in Deira and Bur Dubai. BurJuman (5.8%) and Union (4.9%), the two interchange stations, lead.
 3. **The network peaks at 6pm**, and weekday peaks are about 18% higher than weekend peaks.
 4. **Morning taps separate home stations from work stations:** The Gardens, Al Rigga and Salah Al Din send riders out at 6–9am; Creek, Dubai Healthcare City and Al Fardan Exchange receive them.
 5. **Demand is seasonal:** winter months run up to 18% above average and summer up to 18% below, with May the lowest.
+
+**Forecasting**
+6. **A LightGBM model forecasts monthly station riders with 7.0% error** in a normal-year backtest, beating two baselines, with a P10–P90 range (sized by conformal prediction) that contains the real value 76% of the time.
+7. **From March 2026 ridership broke pattern:** about 11% fewer riders than a year earlier, and outside the forecast range. RTA reported a 12% drop in all public transport in H1 2026; the press linked it to the regional conflict (fewer tourists, remote work, distance learning).
+8. **Two scenarios for the next 12 months:** about 249M riders if the drop continues and 279M if it ends: about 30M riders depend on the outcome.
+
+**Causal analysis and anomalies**
+9. **A full Ramadan month lowers daily riders by about 5%** (95% CI −9.6% to −0.1%), after removing season and growth.
+10. **About 33M trips (18% of expected demand) were lost from March to September 2026** against a counterfactual trained on pre-drop data.
+11. **Workplace and tourist stations lost the most** (correlation −0.47 between a station's morning arrival share and its 2026 loss); Airport Terminal 1 lost 40%.
+12. **The median station took 22 months to recover from COVID**; the airport stations took 31–37 months.
+13. **An anomaly detector finds known events automatically:** COVID, Expo 2020 Dubai, the April 2024 floods and the 2026 drop, plus single-station closures.
+
+**Optimization**
+14. **A MILP timetable model (SciPy) shows today's trains are enough; the issue is when they run.** Moving trains to the 7–8am and 5–7pm peaks, with the same daily total, removes all overcrowded hours on the Red Line and saves about 1,150 passenger-hours per weekday on the Red Line and 490 on the Green Line versus an even timetable. The result holds across a sensitivity check of the main assumption.
 
 ## How the data was handled
 
@@ -18,7 +34,7 @@ An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RT
 - **Validated against official totals.** Station shares in the trip-level sample match official DDSE station totals with a rank correlation of 0.999, and the official yearly totals match RTA's published reports (for example 294.7M riders in 2025).
 - **Sample vs totals.** The trip-level file is a sample of taps, so it is used for patterns and shares; the official files are used for volumes.
 
-## Pipeline
+## Pipeline and notebooks
 
 ```
 data/raw/        9 open datasets from Data Dubai (not in the repo; see data/SOURCES.md)
@@ -28,12 +44,13 @@ data/raw/        9 open datasets from Data Dubai (not in the repo; see data/SOUR
 data/silver/     taps.parquet: one row per tap, 53 stations
    │  pipeline/build_gold.py
    ▼
-data/gold/       analysis tables
-                 dim_station, fct_station_daily, fct_station_hourly,
+data/gold/       dim_station, fct_station_daily, fct_station_hourly,
                  fct_network_daily, fct_official_monthly
    │
-   ▼
-notebooks/02_eda.ipynb   exploratory analysis and findings
+   ├─ notebooks/02_eda.ipynb                 exploratory analysis
+   ├─ notebooks/03_forecasting.ipynb         LightGBM forecasts, backtests, ranges, scenarios
+   ├─ notebooks/04_causal_anomalies.ipynb    Ramadan effect, 2026 counterfactual, COVID recovery, anomalies
+   └─ notebooks/05_optimization.ipynb        MILP timetable optimization, sensitivity check
 ```
 
 ## Run it
@@ -41,14 +58,14 @@ notebooks/02_eda.ipynb   exploratory analysis and findings
 ```bash
 python -m venv .venv
 .venv\Scripts\activate          # Windows (macOS/Linux: source .venv/bin/activate)
-pip install pandas pyarrow duckdb jupyter ipykernel matplotlib seaborn plotly nbformat
+pip install pandas pyarrow duckdb jupyter ipykernel matplotlib seaborn plotly nbformat scikit-learn lightgbm statsmodels scipy
 
 # download the raw files listed in data/SOURCES.md into data/raw/, then:
 python pipeline/clean.py
 python pipeline/build_gold.py
 ```
 
-Then open `notebooks/02_eda.ipynb` and run all cells.
+Then open the notebooks in order (02 to 05) and run all cells.
 
 ## Roadmap
 
@@ -56,20 +73,22 @@ Then open `notebooks/02_eda.ipynb` and run all cells.
 |---|---|---|
 | 1 | Data engineering: ingestion, cleaning, station renames, gold tables, validation | ✅ |
 | 2 | Exploratory analysis | ✅ |
-| 3 | Forecasting: daily riders per station with uncertainty ranges (weather, holidays, Ramadan, events) | ⏳ |
-| 4 | Causal analysis of events, anomaly detection | ⏳ |
-| 5 | Train frequency optimization, Blue Line scenario | ⏳ |
+| 3 | Forecasting: monthly riders per station with uncertainty ranges, backtests, scenarios | ✅ |
+| 4 | Causal analysis of events, anomaly detection | ✅ |
+| 5 | Train frequency optimization (MILP) | ✅ |
 | 6 | AI analyst: Gemini agents, text-to-SQL, evals | ⏳ |
 | 7 | App and deployment | ⏳ |
 
 ## Tech stack
 
-Python, SQL, DuckDB, pandas, Parquet, matplotlib, seaborn, plotly. Planned: LightGBM, Prophet, DoWhy, OR-Tools, LangGraph, Gemini API, FastAPI, Streamlit, Docker. Zero-cost: open data, open-source tools and free tiers only.
+Python, SQL, DuckDB, pandas, Parquet, matplotlib, seaborn, plotly, LightGBM, conformal prediction, statsmodels, SciPy (MILP). Planned: LangGraph, Gemini API, FastAPI, Streamlit, Docker. Zero-cost: open data, open-source tools and free tiers only.
 
 ## Limitations
 
 - The trip-level data is a sample of card taps without card IDs, so full origin–destination trips cannot be built.
 - About 56% of taps have no recorded time (all of 2023), so hourly patterns use the remaining taps.
+- RTA's hourly timetable is not public, so the optimization compares against an even timetable; two load assumptions are tested in a sensitivity check.
+- Counterfactuals assume the pre-2026 pattern would have continued.
 
 ## Data and licence
 
