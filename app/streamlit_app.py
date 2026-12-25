@@ -36,10 +36,12 @@ def load():
                   FROM '{d}/fct_station_hourly.parquet' GROUP BY ALL""")
     forecast = q("SELECT * FROM '{d}/forecast_station_monthly.parquet'")
     forecast["month"] = pd.to_datetime(forecast["month"])
-    return stations, official, hourly, forecast
+    routes_file = DATA / "station_routes.parquet"
+    routes = q("SELECT * FROM '{d}/station_routes.parquet'") if routes_file.exists() else None
+    return stations, official, hourly, forecast, routes
 
 
-stations, official, hourly, forecast = load()
+stations, official, hourly, forecast, routes = load()
 names = stations.set_index("station")["current_name"]
 last_month = official["month"].max()
 
@@ -83,19 +85,90 @@ with tab_overview:
         fig.update_layout(height=420, margin=dict(t=50))
         st.plotly_chart(fig, width="stretch")
 
-    m = stations.merge(top10.rename("riders").reset_index(), on="current_name", how="left")
-    m = m.merge(official[official["month"].dt.year == 2025].groupby("station")["riders"].sum().rename("riders_2025"),
-                left_on="station", right_index=True)
-    m["line"] = m["lines"].replace({"Green+Red": "Interchange"})
-    fig = px.scatter_map(m, lat="lat", lon="lon", size="riders_2025", color="line", hover_name="current_name",
-                         hover_data={"riders_2025": ":,", "lat": False, "lon": False, "line": False},
-                         color_discrete_map={"Red": RED, "Green": GREEN, "Interchange": "#6a3d9a"},
-                         zoom=10, height=520, map_style="carto-positron", title="Stations by riders, 2025")
-    st.plotly_chart(fig, width="stretch")
+    # ---- network map ----
+    st.subheader("The network: where riders enter")
+    m = stations.merge(official[official["month"].dt.year == 2025].groupby("station")["riders"].sum().rename("riders_2025"),
+                       left_on="station", right_index=True)
+    m["kind"] = m["lines"].map({"Red": "Red Line", "Green": "Green Line", "Green+Red": "Interchange"})
+    m["riders_m"] = m["riders_2025"] / 1e6
+    m["rank"] = m["riders_2025"].rank(ascending=False).astype(int)
+    style = st.radio("Map style", ["Street map", "Simple map (works offline)"], horizontal=True,
+                     help="If the street map stays grey, your network blocks map images: use the simple map.")
+    street = style == "Street map"
+
+    def route_paths():
+        """Red main line, Red Route 2020 branch and Green line, in station order."""
+        if routes is None:
+            return []
+        r = routes.merge(m[["station", "lat", "lon"]], on="station")
+        red = r[r["line"] == "Red"]
+        branch_ids = [155, 181, 182, 183, 184, 185, 187]
+        return [("Red Line", RED, red[red["location_id"] <= 159].sort_values("location_id")),
+                ("Red Line", RED, red[red["location_id"].isin(branch_ids)].set_index("location_id").reindex(branch_ids).dropna().reset_index()),
+                ("Green Line", GREEN, r[r["line"] == "Green"].sort_values("location_id"))]
+
+    Trace = go.Scattermap if street else go.Scatter
+    xy = (lambda d: dict(lat=d["lat"], lon=d["lon"])) if street else (lambda d: dict(x=d["lon"], y=d["lat"]))
+    fig = go.Figure()
+    for name, col, path in route_paths():
+        fig.add_trace(Trace(**xy(path), mode="lines", line=dict(color=col, width=4), opacity=0.55,
+                            hoverinfo="skip", showlegend=False))
+    for kind, col in [("Red Line", RED), ("Green Line", GREEN), ("Interchange", "#9467bd")]:
+        d = m[m["kind"] == kind]
+        fig.add_trace(Trace(**xy(d), mode="markers", name=kind, text=d["current_name"],
+                            customdata=d[["riders_m", "rank"]],
+                            marker=dict(size=d["riders_2025"] / m["riders_2025"].max() * 40 + 7, color=col, opacity=0.85),
+                            hovertemplate="<b>%{text}</b><br>%{customdata[0]:.2f}M riders in 2025 (rank %{customdata[1]})<extra></extra>"))
+    # label only stations outside the crowded centre, so labels never pile up
+    centre_lat, centre_lon = 25.262, 55.31
+    far = m[((m["lat"] - centre_lat).abs() > 0.02) | ((m["lon"] - centre_lon).abs() > 0.03)].nlargest(6, "riders_2025")
+    if street:
+        fig.add_trace(go.Scattermap(lat=far["lat"], lon=far["lon"], mode="text", text=far["current_name"],
+                                    textposition="middle right", textfont=dict(size=12, color="#222"),
+                                    hoverinfo="skip", showlegend=False))
+        fig.update_layout(map=dict(style="carto-positron", center=dict(lat=25.16, lon=55.25), zoom=9.8))
+    else:
+        for _, r in far.iterrows():
+            fig.add_annotation(x=r["lon"], y=r["lat"], text=r["current_name"], showarrow=False, xshift=14,
+                               xanchor="left", font=dict(size=11))
+        fig.update_layout(xaxis=dict(visible=False), yaxis=dict(visible=False, scaleanchor="x", scaleratio=1))
+    fig.update_layout(height=640, margin=dict(t=10, l=0, r=0, b=0), legend=dict(orientation="h", y=1.02, x=0))
+
+    left, right = st.columns([2.4, 1.2])
+    with left:
+        event = st.plotly_chart(fig, width="stretch", on_select="rerun", selection_mode="points", key="network_map")
+        st.caption("Hover a station for its riders. Click a station to open it in the Station explorer tab. "
+                   "Lines show the Red Line, its Route 2020 branch to EXPO (south) and the Green Line.")
+    with right:
+        st.markdown("**Busiest stations, 2025**")
+        st.dataframe(m.sort_values("rank")[["rank", "current_name", "riders_m"]]
+                     .rename(columns={"rank": "#", "current_name": "Station", "riders_m": "Riders M"}),
+                     hide_index=True, height=600, width="stretch",
+                     column_config={"#": st.column_config.NumberColumn(width="small"), "Riders M": st.column_config.NumberColumn(format="%.1f", width="small")})
+    try:
+        pts = event.selection.points if event else []
+    except AttributeError:
+        pts = []
+    if pts and pts[0].get("text"):
+        st.session_state["station_pick"] = pts[0]["text"]
+        st.success(f"Selected **{pts[0]['text']}**: open the **Station explorer** tab to see its details.")
+
+    with st.expander("About the data and methods"):
+        st.markdown("""
+- **Official totals** (riders per station per month) come from RTA / DDSE and match RTA's published yearly figures.
+- **Patterns** (hours, morning entries vs exits) come from a sample of about 1M card taps; it is reliable for shares
+  (rank correlation 0.999 with official station shares) but not for totals.
+- **Station renames** over 10 years were resolved from the data, so each of the 53 stations has one history.
+- **Forecasts:** LightGBM with conformal P10-P90 ranges, 7.0% error in a normal-year backtest, two scenarios for 2026-27.
+- Full code and notebooks: [GitHub](https://github.com/HUDAIFUBAID/dubai-metro-intelligence).
+""")
 
 # ---------------- Station explorer ----------------
 with tab_station:
-    choice = st.selectbox("Station", sorted(names.unique()), index=sorted(names.unique()).index("BurJuman"))
+    options = sorted(names.unique())
+    if st.session_state.get("station_pick") not in options:
+        st.session_state["station_pick"] = "BurJuman"
+    choice = st.selectbox("Station", options, key="station_pick")
     sid = names[names == choice].index[0]
     s = official[official["station"] == sid].groupby("month")["riders"].sum().reset_index()
     f = forecast[forecast["station"] == sid]
@@ -105,7 +178,7 @@ with tab_station:
     c1, c2, c3 = st.columns(3)
     c1.metric("Riders in 2025", f"{y25/1e6:.2f}M")
     c2.metric("Rank in 2025", f"{int(rank)} of {len(stations)}")
-    c3.metric("Line", row["lines"].replace("Green+Red", "Red + Green (interchange)"))
+    c3.metric("Line", row["lines"].replace("Green+Red", "Red + Green"), help="Interchange station" if row["is_interchange"] else None)
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=s["month"], y=s["riders"], name="actual", line=dict(color="black")))

@@ -18,3 +18,17 @@ for t in TABLES:
         raise SystemExit(f"Missing {src}. Run pipeline/build_gold.py and notebooks/03_forecasting.ipynb first.")
     shutil.copy2(src, DST / src.name)
     print(f"copied {src.name:35s} {src.stat().st_size/1024:7.0f} KB")
+
+# route order for drawing the lines on the map (official station ids run in order along each line)
+import duckdb
+raw = ROOT / "data" / "raw" / "stations.csv"
+duckdb.sql(f"""
+COPY (
+  SELECT d.station, replace(replace(s.line_name, ' Metro line', ''), ' Metro Line', '') AS line,
+         CAST(s.location_id AS INT) AS location_id
+  FROM read_csv('{raw.as_posix()}') s
+  JOIN read_parquet('{(SRC / "dim_station.parquet").as_posix()}') d
+    ON lower(trim(regexp_replace(regexp_replace(s.location_name_english, '\\s+', ' ', 'g'),
+             '\\s*(\\(Green Line \\))?\\s*Metro Station$', '', 'i'))) = lower(d.official_name)
+) TO '{(DST / "station_routes.parquet").as_posix()}' (FORMAT parquet)""")
+print("wrote station_routes.parquet")
