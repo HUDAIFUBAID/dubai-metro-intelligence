@@ -1,0 +1,8 @@
+﻿.venv/
+data/raw/
+data/silver/
+data/gold/
+__pycache__/
+.ipynb_checkpoints/
+.env
+*.txt

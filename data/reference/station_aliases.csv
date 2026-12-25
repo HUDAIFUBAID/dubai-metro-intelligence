@@ -1,0 +1,71 @@
+raw_name,line,station,official_name,confidence,note
+ADCB,Red,ADCB,ADCB,high,unchanged
+Abu Baker Al Siddique,Green,Abu Baker Al Siddique,Abu Baker Al Siddique,high,unchanged
+Abu Hail,Green,Abu Hail,Abu Hail,high,unchanged
+Airport Terminal 1,Red,Airport Terminal 1,Airport Terminal 1,high,unchanged
+Airport Terminal 3,Red,Airport Terminal 3,Airport Terminal 3,high,unchanged
+Al Fahidi,Green,Sharaf DG,Al Fahidi,high,"Green Zone 6; Al Fahidi ends 2020-11-28, Green Sharaf DG starts 2020-11-29"
+Al Furjan,Red,Al Furjan,Al Furjan,high,unchanged
+Al Ghubaiba,Green,Al Ghubaiba,Al Ghubaiba,high,unchanged
+Al Jadaf,Green,Al Jadaf,Al Jadaf,high,unchanged
+Al Jafiliya,Red,Max,Al Jafiliya,medium,"same line and zone (Red, Zone 6); names overlap in 2021"
+Al Khail,Red,Al Khail,Nakheel,high,
+Al Nahda,Green,Al Nahda,Al Nahda,high,unchanged
+Al Qiyadah,Green,Al Qiyadah,Al Qiyadah,high,unchanged
+Al Qusais,Green,Al Qusais,Al Qusais,high,unchanged
+Al Ras,Green,Al Ras,Al Ras,high,unchanged
+Al Rigga,Red,Al Rigga,Al Rigga,high,unchanged
+Al Safa,Red,ONPASSIVE,Noor Bank,high,
+Baniyas Square,Green,Baniyas Square,Baniyas Square,high,unchanged
+BurJuman,Red,BurJuman,BurJuman,high,unchanged
+Burj Khalifa/ Dubai Mall,Red,Burj Khalifa/ Dubai Mall,Burj Khalifa/ Dubai Mall,high,unchanged
+Business Bay,Red,Business Bay,Business Bay,high,unchanged
+City Centre Deira,Red,City Centre Deira,Deira City Centre,high,
+Creek,Green,Creek,Creek,high,unchanged
+DAMAC Properties,Red,Sobha Realty,DAMAC Properties,high,DAMAC -> Dubai Marina 2020-11-29 -> Sobha Realty 2021-08-08
+DMCC,Red,DMCC,DMCC,high,unchanged
+Danube,Red,Danube,Danube,high,unchanged
+Deira City Centre,Red,City Centre Deira,Deira City Centre,high,renamed 2022-04-17
+Discovery Gardens,Red,Discovery Gardens,Discovery Gardens,high,unchanged
+Dubai Airport Free Zone,Green,Dubai Airport Free Zone,Dubai Airport Free Zone,high,unchanged
+Dubai Healthcare City,Green,Dubai Healthcare City,Dubai Healthcare City,high,unchanged
+Dubai Internet City,Red,Dubai Internet City,Dubai Internet City,high,unchanged
+Dubai Investment Park,Red,Dubai Investment Park,Dubai Investment Park,high,unchanged
+Dubai Marina,Red,Sobha Realty,DAMAC Properties,high,
+EXPO,Red,EXPO,EXPO,high,unchanged
+Emirates,Red,Emirates,Emirates,high,unchanged
+Emirates Towers,Red,Emirates Towers,Emirates Towers,high,unchanged
+Energy,Red,Energy,Energy,high,unchanged
+Equiti,Red,Equiti,First Abu Dhabi Bank,high,
+Etisalat,Green,Etisalat by e&,Etisalat,high,"same station, two spellings"
+FGB,Red,Equiti,First Abu Dhabi Bank,high,FGB -> FAB 2017-12-31 -> Umm Al Sheif 2020-11-29 -> Equiti 2022-04-17
+Financial Centre,Red,Financial Centre,Financial Centre,high,unchanged
+First Abu Dhabi Bank,Red,Equiti,First Abu Dhabi Bank,high,
+GGICO,Red,GGICO,GGICO,high,unchanged
+Gold Souq,Green,Gold Souq,Gold Souq,high,
+Ibn Battuta,Red,Ibn Battuta,Ibn Battuta,high,unchanged
+Jabal Ali,Red,Jabal Ali,Jabal Ali,high,unchanged
+Jumeirah Golf Estates,Red,Jumeirah Golf Estates,Jumeirah Golf Estates,high,unchanged
+Jumeirah Lakes Towers,Red,DMCC,DMCC,high,renamed 2018-08-05
+Mall of the Emirates,Red,Mall of the Emirates,Mall of the Emirates,high,unchanged
+Mashreq,Red,Mashreq,Mashreq,high,
+Nakheel,Red,Al Khail,Nakheel,high,renamed 2020-11-29
+Nakheel Harbour & Tower,Red,Jabal Ali,Jabal Ali,low,"Red Zone 2, only 226 rows, ends 2018-01-04; verify or drop"
+Noor Bank,Red,ONPASSIVE,Noor Bank,high,Noor Bank -> Al Safa 2020-11-29 -> ONPASSIVE 2023-01-09
+ONPASSIVE,Red,ONPASSIVE,Noor Bank,high,
+Oud Metha,Green,Oud Metha,Oud Metha,high,unchanged
+Palm Deira,Green,Gold Souq,Gold Souq,medium,"same line and zone (Green, Zone 5); overlap Mar-May 2020"
+Rashidiya,Red,Centrepoint,Rashidiya,high,renamed 2021-08-08
+Salah Al Din,Green,Salah Al Din,Salah Al Din,high,unchanged
+Sharaf DG,Green,Sharaf DG,Al Fahidi,high,the Green Line Sharaf DG (ex Al Fahidi)
+Sharaf DG,Red,Mashreq,Mashreq,high,"the Red Line Sharaf DG; ends 2020-05-02, Mashreq starts 2020-05-03"
+Sobha Realty,Red,Sobha Realty,DAMAC Properties,high,
+Stadium,Green,Stadium,Stadium,high,unchanged
+The Gardens,Red,The Gardens,The Gardens,high,unchanged
+UAE Exchange,Red,UAE Exchange,UAE Exchange,high,unchanged
+Umm Al Sheif,Red,Equiti,First Abu Dhabi Bank,high,
+Union,Red,Union,Union,high,unchanged
+World Trade Centre,Red,World Trade Centre,World Trade Centre,high,unchanged
+centrepoint,Red,Centrepoint,Rashidiya,high,
+etisalat by e&,Green,Etisalat by e&,Etisalat,high,
+max,Red,Max,Al Jafiliya,medium,
