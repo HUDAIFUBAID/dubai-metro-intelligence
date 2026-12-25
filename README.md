@@ -1,5 +1,7 @@
 # Dubai Metro Demand Intelligence
 
+**🔗 Live app: [dubai-metro-intelligence.streamlit.app](https://dubai-metro-intelligence.streamlit.app/)**
+
 An end-to-end data project on Dubai Metro ridership: a data pipeline from raw RTA card taps to analysis tables, validation against official totals, exploratory analysis, forecasting with uncertainty ranges, causal impact analysis, anomaly detection and timetable optimization. It ends with an AI analyst built on Gemini that answers questions about the data in plain English.
 
 **Status:** All 7 phases done: data engineering, exploration, forecasting, causal analysis, optimization, AI analyst and an interactive Streamlit app (`app/streamlit_app.py`).
