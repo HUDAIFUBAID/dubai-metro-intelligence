@@ -1,0 +1,17 @@
+pandas
+pyarrow
+duckdb
+numpy
+scipy
+scikit-learn
+lightgbm
+statsmodels
+matplotlib
+seaborn
+plotly
+nbformat
+jupyter
+ipykernel
+tabulate
+google-genai
+python-dotenv
